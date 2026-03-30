@@ -37,8 +37,8 @@ const NAV_ITEMS = [
   ]},
   { section: '정책/환불', items: [
     { path: '/admin/management/policy/list',   label: '정책 목록', Icon: ScrollText },
-    { path: '/admin/management/policy/form',   label: '정책 등록', Icon: ScrollText },
-    { path: '/admin/management/policy/manage', label: '정책 수정', Icon: ScrollText },
+    // { path: '/admin/management/policy/form',   label: '정책 등록', Icon: ScrollText },
+    // { path: '/admin/management/policy/manage', label: '정책 수정', Icon: ScrollText },
     { path: '/admin/refund',                   label: '환불 처리', Icon: RotateCcw },
   ]},
   { section: '통계', items: [
