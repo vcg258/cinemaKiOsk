@@ -13,4 +13,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class DiscountPolicyMapperTest {
     @Autowired private DiscountPolicyMapper discountPolicyMapper;
 
+    @Test
+    public void selectOneTest(){
+        DiscountPolicyVO discountPolicyVO = discountPolicyMapper.selectOneById(1L);
+        log.info(discountPolicyVO);
+    }
+
 }
