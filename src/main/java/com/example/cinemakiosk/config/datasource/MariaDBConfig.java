@@ -1,6 +1,7 @@
 package com.example.cinemakiosk.config.datasource;
 
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceProperties;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -41,7 +42,8 @@ public class MariaDBConfig {
     @Primary
     @Bean(name = "entityManagerFactory")
     public LocalContainerEntityManagerFactoryBean entityManagerFactory(
-            @Qualifier("mariaDB") DataSource dataSource) {
+            @Qualifier("mariaDB") DataSource dataSource,
+            @Value("${app.jpa.show-sql:true}") String showSql) {
         LocalContainerEntityManagerFactoryBean em = new LocalContainerEntityManagerFactoryBean();
         em.setDataSource(dataSource);
         em.setPackagesToScan("com.example.cinemakiosk");
@@ -54,8 +56,8 @@ public class MariaDBConfig {
         props.put("hibernate.dialect", "org.hibernate.dialect.MariaDBDialect");
         props.put("hibernate.physical_naming_strategy",
                 "org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy"); // 카멜 케이스 <-> 언더바
-        props.put("hibernate.format_sql", "true"); // 쿼리문 표시
-        props.put("hibernate.show_sql", "true"); // 쿼리문 표시
+        props.put("hibernate.format_sql", showSql); // 쿼리문 표시 (prod 프로파일에서는 false)
+        props.put("hibernate.show_sql", showSql); // 쿼리문 표시 (prod 프로파일에서는 false)
         em.setJpaProperties(props);
 
         return em;

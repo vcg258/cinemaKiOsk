@@ -265,6 +265,7 @@ public class PaymentDetailsServiceImpl implements PaymentDetailsService {
             return restTemplate.postForObject(url, entity, JsonNode.class);
         } catch (HttpClientErrorException | HttpServerErrorException e) {
             // 5. 에러 발생 시(400, 500 등) 에러 바디(JSON)를 파싱하여 반환
+            log.warn("토스 결제 승인 실패 - orderId: {}, status: {}, body: {}", orderId, e.getStatusCode(), e.getResponseBodyAsString());
             try {
                 return objectMapper.readTree(e.getResponseBodyAsString());
             } catch (Exception ex) {
