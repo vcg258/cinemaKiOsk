@@ -121,10 +121,12 @@ mysql -u root -p cinema_kiosk < src/main/resources/DB/data.sql
 ```bash
 docker run -d \
   --name pgvector \
-  -e POSTGRES_PASSWORD=***REMOVED*** \
+  -e POSTGRES_PASSWORD=your_pg_password \
   -p 5432:5432 \
   pgvector/pgvector:pg16
 ```
+
+> `your_pg_password`는 `.env`의 `PG_PASSWORD`와 같은 값으로 지정하세요.
 
 ```bash
 docker exec -it pgvector psql -U postgres
@@ -774,6 +776,17 @@ TMDB_API_KEY=your_tmdb_api_key
 
 # OpenAI API (https://platform.openai.com/api-keys)
 OPENAI_API_KEY=your_openai_api_key
+
+# 토스페이먼츠 시크릿 키 (API 개별 연동 키, test_sk_...)
+TOSS_SECRET_KEY=your_toss_secret_key
+
+# 데이터베이스 비밀번호
+# MariaDB task_master 계정
+DB_PASSWORD=your_mariadb_password
+# MariaDB root 계정 (docker-compose 사용 시)
+DB_ROOT_PASSWORD=your_mariadb_root_password
+# PostgreSQL postgres 계정
+PG_PASSWORD=your_pg_password
 ```
 
 `application.properties` 주요 설정 (`.env`에서 주입):
@@ -782,11 +795,11 @@ OPENAI_API_KEY=your_openai_api_key
 # MariaDB
 spring.datasource.url=jdbc:mariadb://localhost:3306/cinema_kiosk
 spring.datasource.username=task_master
-spring.datasource.password=***REMOVED***
+spring.datasource.password=${DB_PASSWORD}
 # PostgreSQL + PGVector (Docker)
 app.datasource.url=jdbc:postgresql://localhost:5432/postgres?currentSchema=rag,public
 app.datasource.username=postgres
-app.datasource.password=***REMOVED***
+app.datasource.password=${PG_PASSWORD}
 # OpenAI 모델
 spring.ai.openai.embedding.options.model=text-embedding-3-small
 spring.ai.openai.chat.options.model=gpt-4o-mini
