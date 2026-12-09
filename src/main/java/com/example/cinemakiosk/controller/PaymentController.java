@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
@@ -27,6 +28,9 @@ public class PaymentController {
     private final ObjectMapper objectMapper; // 스프링이 자동으로 주입해주는 JSON 변환기
     private final PaymentDetailsService paymentDetailsService; //결제 내역 등록을 위해서 작성.
     private final RefundService refundService;
+
+    @Value("${toss.secret-key}")
+    private String tossSecretKey; // 토스 시크릿 키 (환경변수 TOSS_SECRET_KEY)
 
     /**
      * 결제를 확정짓는 메서드
@@ -125,8 +129,7 @@ public class PaymentController {
         HttpHeaders headers = new HttpHeaders();
         // Authorization: Basic {Base64 인코딩된 시크릿키}
 
-        String secretKey = "test_sk_Ba5PzR0ArnOZp4xwZ16N8vmYnNeD";// 1. 테스트 시크릿 키
-        String encodedKey = Base64.getEncoder().encodeToString((secretKey + ":").getBytes()); // 2. 키 뒤에 콜론(:)을 더하고 Base64로 변환
+        String encodedKey = Base64.getEncoder().encodeToString((tossSecretKey + ":").getBytes()); // 2. 키 뒤에 콜론(:)을 더하고 Base64로 변환
 
         headers.set("Authorization", "Basic " + encodedKey);
         headers.setContentType(MediaType.APPLICATION_JSON);

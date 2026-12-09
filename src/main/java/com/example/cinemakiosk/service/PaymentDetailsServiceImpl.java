@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.*;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -38,6 +39,9 @@ public class PaymentDetailsServiceImpl implements PaymentDetailsService {
     private final DiscountPolicyService discountPolicyService;
     private final ObjectMapper objectMapper; // 스프링이 자동으로 주입해주는 JSON 변환기
     private final CustomerService customerService; // 결제 처리 중 고객 조회는 권한 검증이 없는 고객 전용 서비스 사용
+
+    @Value("${toss.secret-key}")
+    private String tossSecretKey; // 토스 시크릿 키 (환경변수 TOSS_SECRET_KEY)
 
 
     //결제 시도 및 결과 등록
@@ -241,12 +245,11 @@ public class PaymentDetailsServiceImpl implements PaymentDetailsService {
      * 토스 API 승인 요청 메서드
      */
     public JsonNode confirmTossPayment(String orderId, long amount, String paymentKey) {
-        String widgetSecretKey = "test_sk_Ba5PzR0ArnOZp4xwZ16N8vmYnNeD";
         String url = "https://api.tosspayments.com/v1/payments/confirm";
 
         // 1. 헤더 설정 (Basic Auth 및 Content-Type)
         HttpHeaders headers = new HttpHeaders();
-        headers.setBasicAuth(widgetSecretKey, ""); // 콜론(:) 처리를 자동으로 해줍니다.
+        headers.setBasicAuth(tossSecretKey, ""); // 콜론(:) 처리를 자동으로 해줍니다.
         headers.setContentType(MediaType.APPLICATION_JSON);
 
         // 2. 바디 데이터 생성 (Map 또는 DTO 사용 가능)
