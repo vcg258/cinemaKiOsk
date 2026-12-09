@@ -5,10 +5,10 @@ services:
     restart: unless-stopped
     mem_limit: 256m
     environment:
-      MARIADB_ROOT_PASSWORD: ***REMOVED***
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
       MARIADB_DATABASE: cinema_kiosk
       MARIADB_USER: task_master
-      MARIADB_PASSWORD: ***REMOVED***
+      MARIADB_PASSWORD: ${DB_PASSWORD}
       MARIADB_CHARACTER_SET_SERVER: utf8mb4
       MARIADB_COLLATION_SERVER: utf8mb4_unicode_ci
     ports:
@@ -29,7 +29,7 @@ services:
     environment:
       POSTGRES_DB: rag
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ***REMOVED***
+      POSTGRES_PASSWORD: ${PG_PASSWORD}
     ports:
       - "5432:5432"
     volumes:
@@ -50,10 +50,10 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:mariadb://db:3306/cinema_kiosk
       SPRING_DATASOURCE_USERNAME: task_master
-      SPRING_DATASOURCE_PASSWORD: ***REMOVED***
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
       APP_DATASOURCE_URL: jdbc:postgresql://pgvector:5432/rag?currentSchema=public
       APP_DATASOURCE_USERNAME: postgres
-      APP_DATASOURCE_PASSWORD: ***REMOVED***
+      APP_DATASOURCE_PASSWORD: ${PG_PASSWORD}
       OPENAI_API_KEY: ${OPENAI_API_KEY}
       SMS_KEY: ${SMS_KEY}
       SECRET_KEY: ${SECRET_KEY}
