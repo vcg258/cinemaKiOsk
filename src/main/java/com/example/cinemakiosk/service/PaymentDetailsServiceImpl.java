@@ -39,6 +39,7 @@ public class PaymentDetailsServiceImpl implements PaymentDetailsService {
     private final MemberService memberService; //포인트 관리를 위해서 작성.
     private final ScheduleService scheduleService; // 스케쥴 정보를 그냥 받아오는게 빠를듯.
     private final DiscountPolicyService discountPolicyService;
+    private final PaymentAmountService paymentAmountService; // 결제 금액 계산
     private final ObjectMapper objectMapper; // 스프링이 자동으로 주입해주는 JSON 변환기
     private final CustomerService customerService; // 결제 처리 중 고객 조회는 권한 검증이 없는 고객 전용 서비스 사용
 
@@ -85,20 +86,24 @@ public class PaymentDetailsServiceImpl implements PaymentDetailsService {
     }
 
     /**
-     * 좌석 중복 확인 -> 토스 승인 -> DB 저장
+     * 좌석 중복 확인 -> 금액 검증 -> 토스 승인 -> DB 저장
      * 같은 스케줄의 결제는 락으로 한 건씩 처리되므로, 늦은 쪽은 토스 승인 전에 중단되어 돈이 빠져나가지 않는다.
      * @return 토스 응답 (status가 DONE이 아니면 승인 실패이며 DB에 저장하지 않음)
      */
     @Override
     @Transactional
-    public JsonNode confirmAndSave(JsonNode requestData, String orderId, long amount, boolean cardPayment) {
+    public JsonNode confirmAndSave(JsonNode requestData, String orderId, long amount) {
         Long scheduleId = requestData.path("scheduleId").path("scheduleId").asLong();
         List<String> seats = new ArrayList<>();
         requestData.path("seats").forEach(seat -> seats.add(seat.asText()));
         reservationService.lockAndCheckSeats(scheduleId, seats);
 
+        if (amount != paymentAmountService.calculate(requestData)) {
+            throw new IllegalArgumentException("결제 금액이 올바르지 않아 결제를 진행하지 않았습니다.");
+        }
+
         JsonNode result;
-        if (cardPayment) {
+        if (amount > 0) { // 쿠폰/포인트로 전액 할인된 경우만 토스 승인을 생략
             result = confirmTossPayment(orderId, amount, requestData.get("paymentKey").asText());
             if (!"DONE".equals(result.path("status").asText())) { // 본문이 빈 오류 응답도 실패로 처리
                 return result;

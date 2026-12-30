@@ -33,7 +33,7 @@ public class PaymentController {
 
     /**
      * 결제를 확정짓는 메서드
-     * @param jsonBody 결제 요청 JSON 본문 (payType, orderId, amount, paymentKey 포함)
+     * @param jsonBody 결제 요청 JSON 본문 (orderId, amount, paymentKey, persons 포함)
      * @return 결제 처리 결과 ResponseEntity (성공 시 200, 실패 시 400)
      * @throws Exception 외부 토스 결제 API 호출 실패 시
      */
@@ -45,18 +45,12 @@ public class PaymentController {
 
         // 1. 파싱 (Jackson 사용)
         JsonNode requestData = objectMapper.readTree(jsonBody);
-        String payType = requestData.path("payType").asText(); // 기본값 CARD
         String orderId = requestData.path("orderId").asText();
         String amountStr = requestData.path("amount").asText("0");
         long amount = Long.parseLong(amountStr);
 
-        String PAY_TYPE_CARD = "CARD";
-
-        // 할인후 금액이 0보다 클경우만 토스 승인 (전액 포인트할인이 적용될 경우를 생각함)
-        boolean cardPayment = PAY_TYPE_CARD.equalsIgnoreCase(payType) && amount > 0;
-
-        // 2. 좌석 중복 확인 -> 토스 승인 -> DB 저장
-        JsonNode responseResult = paymentDetailsService.confirmAndSave(requestData, orderId, amount, cardPayment);
+        // 2. 좌석 중복 확인 -> 금액 검증 -> 토스 승인 -> DB 저장
+        JsonNode responseResult = paymentDetailsService.confirmAndSave(requestData, orderId, amount);
 
         // 토스 승인이 완료되지 않았으면 실패 처리
         if (!"DONE".equals(responseResult.path("status").asText())) {

@@ -23,7 +23,6 @@ import java.util.List;
 @RestController
 @RequiredArgsConstructor
 public class CustomerController {
-    private final MemberService memberService; // pointHistoryCreate()가 내부적으로 공유되어 유지
     private final CustomerService customerService; // 고객 전용 조회/등록 로직
 
     @Operation(summary = "스케줄 전체 조회")
@@ -68,13 +67,6 @@ public class CustomerController {
     public ResponseEntity<MemberDTO> postMemberById(@PathVariable String phone) {
         customerService.createMember(new MemberDTO(phone, Grade.NORMAL, 0, null));
         return ResponseEntity.ok(customerService.getMember(phone));
-    }
-
-    @Operation(summary = "회원 포인트 사용 적립")
-    @PostMapping("/member/point")
-    public ResponseEntity<Void> pointHistoryUse(@RequestBody PointHistoryDTO pointHistoryDTO) {
-        memberService.pointHistoryCreate(pointHistoryDTO);
-        return ResponseEntity.ok().build();
     }
 
     @Operation(summary = "쿠폰 검증")

@@ -20,8 +20,8 @@ public interface PaymentDetailsService {
     //결제 내역 변경
     void updateToReturn(PaymentDetailsDTO paymentDetailsDTO);
 
-    //좌석 중복 확인, 토스 승인(카드 결제일 때), 예매 저장을 한 트랜잭션으로 처리
-    JsonNode confirmAndSave(JsonNode requestData, String orderId, long amount, boolean cardPayment);
+    //좌석 중복 확인, 금액 검증, 토스 승인(결제할 금액이 있을 때), 예매 저장을 한 트랜잭션으로 처리
+    JsonNode confirmAndSave(JsonNode requestData, String orderId, long amount);
 
     //예매 내용을 저장
     void savePaymentInfo(JsonNode requestData, long amount);
