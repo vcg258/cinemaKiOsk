@@ -10,10 +10,12 @@ import org.springframework.web.socket.WebSocketSession;
 
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.stream.Collectors;
 
 /**
  * WebSocket 임시 좌석 점유 상태를 관리한다.
  * MyWebSocketHandler와 REST 해제 API가 공유한다.
+ * 점유 확인과 변경, 브로드캐스트가 섞이지 않도록 점유를 다루는 메서드는 synchronized로 한 번에 하나씩 실행한다.
  */
 @Log4j2
 @Service
@@ -55,15 +57,28 @@ public class SeatOccupancyService {
         return list.stream().filter(dto -> dto.getUserId().equals(userId)).findFirst();
     }
 
-    public void reserve(String userId, Long scheduleId, List<String> seats) throws Exception {
+    /**
+     * 내 점유 목록을 seats로 교체한다. 다른 사용자가 이미 점유한 좌석은 제외한다.
+     * @return 실제로 점유된 좌석 목록
+     */
+    public synchronized List<String> reserve(String userId, Long scheduleId, List<String> seats) throws Exception {
         List<SeatSocketDTO> occupancyList = getOrCreateList(scheduleId);
         occupancyList.removeIf(dto -> dto.getUserId().equals(userId));
-        occupancyList.add(new SeatSocketDTO(userId, scheduleId, seats, "RESERVE"));
+
+        Set<String> takenByOthers = occupancyList.stream()
+                .flatMap(dto -> dto.getSeats().stream())
+                .collect(Collectors.toSet());
+        List<String> granted = seats.stream().filter(seat -> !takenByOthers.contains(seat)).toList();
+
+        if (!granted.isEmpty()) {
+            occupancyList.add(new SeatSocketDTO(userId, scheduleId, granted, "RESERVE"));
+        }
         broadcastStatus(scheduleId, userId, null);
+        return granted;
     }
 
     /** 즉시 점유 해제 (뒤로가기·REST API) */
-    public boolean releaseImmediately(String userId, Long scheduleId) throws Exception {
+    public synchronized boolean releaseImmediately(String userId, Long scheduleId) throws Exception {
         cancelScheduledRelease(userId);
         List<SeatSocketDTO> occupancyList = seatOccupancyMap.get(scheduleId);
         if (occupancyList == null) {
@@ -91,7 +106,7 @@ public class SeatOccupancyService {
         return result;
     }
 
-    public void sendInitSelection(WebSocketSession session, SeatSocketDTO stored) throws Exception {
+    public synchronized void sendInitSelection(WebSocketSession session, SeatSocketDTO stored) throws Exception {
         SeatSocketDTO recovery = new SeatSocketDTO(
                 stored.getUserId(),
                 stored.getScheduleId(),
@@ -107,7 +122,7 @@ public class SeatOccupancyService {
     }
 
     /** GET 직후 요청 세션에만 점유 현황 전송 (재접속 클라이언트 INIT/UPDATE 순서 보장) */
-    public void sendOccupancyToSession(WebSocketSession session, Long scheduleId, String actorUserId) throws Exception {
+    public synchronized void sendOccupancyToSession(WebSocketSession session, Long scheduleId, String actorUserId) throws Exception {
         broadcastStatus(scheduleId, actorUserId, session);
     }
 
@@ -119,22 +134,25 @@ public class SeatOccupancyService {
         cancelScheduledRelease(userId);
         log.info("사용자 [{}] 연결 종료 — {}분 후 미복구 시 좌석 해제 예약", userId, DISCONNECT_HOLD_MINUTES);
 
-        ScheduledFuture<?> task = scheduler.schedule(() -> {
-            seatOccupancyMap.forEach((scheduleId, list) -> {
-                boolean removed = list.removeIf(dto -> dto.getUserId().equals(userId));
-                if (removed) {
-                    try {
-                        log.info("사용자 [{}] 좌석 자동 해제 (스케줄: {})", userId, scheduleId);
-                        broadcastStatus(scheduleId, userId, null);
-                    } catch (Exception e) {
-                        log.error("브로드캐스트 오류", e);
-                    }
-                }
-            });
-            removalTasks.remove(userId);
-        }, DISCONNECT_HOLD_MINUTES, TimeUnit.MINUTES);
+        ScheduledFuture<?> task = scheduler.schedule(
+                () -> releaseAll(userId), DISCONNECT_HOLD_MINUTES, TimeUnit.MINUTES);
 
         removalTasks.put(userId, task);
+    }
+
+    private synchronized void releaseAll(String userId) {
+        seatOccupancyMap.forEach((scheduleId, list) -> {
+            boolean removed = list.removeIf(dto -> dto.getUserId().equals(userId));
+            if (removed) {
+                try {
+                    log.info("사용자 [{}] 좌석 자동 해제 (스케줄: {})", userId, scheduleId);
+                    broadcastStatus(scheduleId, userId, null);
+                } catch (Exception e) {
+                    log.error("브로드캐스트 오류", e);
+                }
+            }
+        });
+        removalTasks.remove(userId);
     }
 
     private List<SeatSocketDTO> getOrCreateList(Long scheduleId) {

@@ -6,6 +6,7 @@ import com.example.cinemakiosk.dto.ReservationSeatDTO;
 import com.example.cinemakiosk.mapper.ReservationDetailsMapper;
 import com.example.cinemakiosk.mapper.ReservationSeatMapper;
 import com.example.cinemakiosk.repository.ReservationDetailsRepository;
+import com.example.cinemakiosk.repository.ScheduleRepository;
 import com.example.cinemakiosk.vo.ReservationDetailsVO;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ public class ReservationServiceImpl implements ReservationService {
     private final ReservationSeatMapper reservationSeatMapper;
     private final ReservationDetailsMapper reservationDetailsMapper;
     private final ReservationDetailsRepository reservationDetailsRepository;
+    private final ScheduleRepository scheduleRepository;
 
     //예매 진행
     @Transactional
@@ -47,6 +49,22 @@ public class ReservationServiceImpl implements ReservationService {
 
         log.info("예매정보 등록 완료");
         return reservationDetailsDTO;
+    }
+
+    // 락은 호출한 트랜잭션이 끝날 때 풀리므로 MANDATORY로 트랜잭션을 강제함
+    // 락보다 먼저 다른 조회를 하면 이전 시점의 데이터를 읽어 중복을 놓칠 수 있음 (REPEATABLE READ)
+    @Transactional(Transactional.TxType.MANDATORY)
+    @Override
+    public void lockAndCheckSeats(Long scheduleId, List<String> seats) {
+        scheduleRepository.findByIdForUpdate(scheduleId)
+                .orElseThrow(() -> new NoSuchElementException("스케줄을 찾을 수 없습니다."));
+
+        List<String> reserved = reservationSeatMapper.selectAllSeatByScheduleId(scheduleId);
+        List<String> duplicated = seats.stream().filter(reserved::contains).toList();
+        if (!duplicated.isEmpty()) {
+            throw new IllegalStateException("이미 예매된 좌석이 있어 예매를 진행하지 않았습니다. 좌석: "
+                    + String.join(", ", duplicated));
+        }
     }
 
     @Override

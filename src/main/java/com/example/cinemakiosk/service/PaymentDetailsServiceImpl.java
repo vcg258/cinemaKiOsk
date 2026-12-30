@@ -10,6 +10,7 @@ import com.example.cinemakiosk.repository.PaymentDetailsRepository;
 import com.example.cinemakiosk.vo.PaymentDetailsVO;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
@@ -18,6 +19,7 @@ import org.springframework.data.domain.*;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
@@ -80,6 +82,38 @@ public class PaymentDetailsServiceImpl implements PaymentDetailsService {
         entity.changeStatus(Status.RETURN);
         entity.getReservationDetailsEntity().changeReturned(true);
         paymentDetailsRepository.save(entity);
+    }
+
+    /**
+     * 좌석 중복 확인 -> 토스 승인 -> DB 저장
+     * 같은 스케줄의 결제는 락으로 한 건씩 처리되므로, 늦은 쪽은 토스 승인 전에 중단되어 돈이 빠져나가지 않는다.
+     * @return 토스 응답 (status가 DONE이 아니면 승인 실패이며 DB에 저장하지 않음)
+     */
+    @Override
+    @Transactional
+    public JsonNode confirmAndSave(JsonNode requestData, String orderId, long amount, boolean cardPayment) {
+        Long scheduleId = requestData.path("scheduleId").path("scheduleId").asLong();
+        List<String> seats = new ArrayList<>();
+        requestData.path("seats").forEach(seat -> seats.add(seat.asText()));
+        reservationService.lockAndCheckSeats(scheduleId, seats);
+
+        JsonNode result;
+        if (cardPayment) {
+            result = confirmTossPayment(orderId, amount, requestData.get("paymentKey").asText());
+            if (!"DONE".equals(result.path("status").asText())) { // 본문이 빈 오류 응답도 실패로 처리
+                return result;
+            }
+        } else {
+            log.info("포인트 전액 결제 처리: {}", orderId);
+            ObjectNode successNode = objectMapper.createObjectNode();
+            successNode.put("status", "DONE");
+            successNode.put("orderId", orderId);
+            successNode.put("method", "POINT");
+            result = successNode;
+        }
+
+        savePaymentInfo(requestData, amount);
+        return result;
     }
 
     /**
@@ -200,6 +234,8 @@ public class PaymentDetailsServiceImpl implements PaymentDetailsService {
         // 관리자 직접예매는 프론트에서 모든 로그인 관리자에게 열려있는 기능이라 권한 검증 없음
         String orderId = java.util.UUID.randomUUID().toString();
 
+        reservationService.lockAndCheckSeats(request.getScheduleId(), request.getSeats());
+
         ScheduleDTO schedule = scheduleService.getScheduleDTO(request.getScheduleId());
 
         List<ReservationSeatDTO> seats = request.getSeats().stream()
@@ -261,7 +297,11 @@ public class PaymentDetailsServiceImpl implements PaymentDetailsService {
         // 3. 요청 객체(HttpEntity) 생성
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(payload, headers);
 
-        RestTemplate restTemplate = new RestTemplate();
+        // 응답을 기다리는 동안 스케줄 락을 잡고 있으므로 대기 시간을 제한함
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(5_000);
+        requestFactory.setReadTimeout(30_000);
+        RestTemplate restTemplate = new RestTemplate(requestFactory);
 
         try {
             // 4. POST 요청 및 응답 처리

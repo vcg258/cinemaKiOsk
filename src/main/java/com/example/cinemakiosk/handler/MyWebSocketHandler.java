@@ -12,6 +12,7 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
+import java.util.List;
 import java.util.Optional;
 
 
@@ -72,7 +73,14 @@ public class MyWebSocketHandler extends TextWebSocketHandler {
 
                 seatOccupancyService.sendOccupancyToSession(session, scheduleId, userId);
             }
-            case "RESERVE" -> seatOccupancyService.reserve(userId, scheduleId, response.getSeats());
+            case "RESERVE" -> {
+                List<String> granted = seatOccupancyService.reserve(userId, scheduleId, response.getSeats());
+                // 다른 사용자가 먼저 점유한 좌석이 있으면 실제 점유된 좌석만 다시 알려줌
+                if (granted.size() < response.getSeats().size()) {
+                    seatOccupancyService.sendInitSelection(session,
+                            new SeatSocketDTO(userId, scheduleId, granted, "RESERVE"));
+                }
+            }
             case "RELEASE" -> seatOccupancyService.releaseFromSocket(userId, scheduleId);
         }
     }

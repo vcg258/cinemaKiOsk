@@ -6,7 +6,6 @@ import com.example.cinemakiosk.service.*;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
@@ -53,37 +52,17 @@ public class PaymentController {
 
         String PAY_TYPE_CARD = "CARD";
 
-        JsonNode responseResult = null;
-        int statusCode = 200;
+        // 할인후 금액이 0보다 클경우만 토스 승인 (전액 포인트할인이 적용될 경우를 생각함)
+        boolean cardPayment = PAY_TYPE_CARD.equalsIgnoreCase(payType) && amount > 0;
 
+        // 2. 좌석 중복 확인 -> 토스 승인 -> DB 저장
+        JsonNode responseResult = paymentDetailsService.confirmAndSave(requestData, orderId, amount, cardPayment);
 
-        if (PAY_TYPE_CARD.equalsIgnoreCase(payType) && amount > 0) { // 할인후 금액이 0보다 클경우만 (전액 포인트할인이 적용될 경우를 생각함)
-            log.error("경계2");
-            // 1. 토스 결제 승인 로직
-            String paymentKey = requestData.get("paymentKey").asText();
-            responseResult = paymentDetailsService.confirmTossPayment(orderId, amount, paymentKey);
-
-            // 토스 응답이 200이 아니면 실패 처리 (예외 던지거나 에러 리턴)
-            if (responseResult.has("code") && !responseResult.has("status")) {
-                return ResponseEntity.status(400).body(responseResult);
-            }
-        } else {
-            log.error("경계3");
-            // 2. 포인트 전액 결제 로직
-            log.info("포인트 전액 결제 처리: {}", orderId);
-            ObjectNode successNode = objectMapper.createObjectNode();
-            successNode.put("status", "DONE");
-            successNode.put("orderId", orderId);
-            successNode.put("method", "POINT");
-            responseResult = successNode;
+        // 토스 승인이 완료되지 않았으면 실패 처리
+        if (!"DONE".equals(responseResult.path("status").asText())) {
+            return ResponseEntity.status(400).body(responseResult);
         }
-        log.error("경계4");
-
-        // 3. 공통 DB 저장 로직 실행
-        paymentDetailsService.savePaymentInfo(requestData, amount);
-
-        log.error("경계5");
-        return ResponseEntity.status(statusCode).body(responseResult);
+        return ResponseEntity.ok(responseResult);
     }
 
     /**
