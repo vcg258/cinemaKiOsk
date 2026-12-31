@@ -1,10 +1,12 @@
 package com.example.cinemakiosk.filter;
 
+import com.example.cinemakiosk.util.LoginAttemptLimiter;
 import com.google.gson.Gson;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
@@ -17,8 +19,11 @@ import java.util.Map;
 
 @Log4j2
 public class ApiLoginFilter extends AbstractAuthenticationProcessingFilter {
-    public ApiLoginFilter(String defaultFilterProcessesUrl) {
+    private final LoginAttemptLimiter loginAttemptLimiter;
+
+    public ApiLoginFilter(String defaultFilterProcessesUrl, LoginAttemptLimiter loginAttemptLimiter) {
         super(defaultFilterProcessesUrl);
+        this.loginAttemptLimiter = loginAttemptLimiter;
     }
 
     /**
@@ -41,7 +46,6 @@ public class ApiLoginFilter extends AbstractAuthenticationProcessingFilter {
         }
 
         Map<String, Object> jsonData = parseRequestJSON(request);
-        log.info("API JSON 로그인 데이터 = {}", jsonData);
 
         // autoLogin request 속성에 저장 -> 성공 핸들러에서 가져온값
         String autoLogin = String.valueOf(jsonData.get("autoLogin"));
@@ -54,7 +58,18 @@ public class ApiLoginFilter extends AbstractAuthenticationProcessingFilter {
                 jsonData.get("loginId"),
                 jsonData.get("password"));
         // 인증 매니저 한테 검증을 의뢰
-        return getAuthenticationManager().authenticate(authenticationToken);
+        String loginId = String.valueOf(jsonData.get("loginId"));
+        if (loginAttemptLimiter.isLocked(loginId)) {
+            throw new LockedException("로그인을 여러 번 실패해 잠시 막혔습니다.");
+        }
+        try {
+            Authentication authentication = getAuthenticationManager().authenticate(authenticationToken);
+            loginAttemptLimiter.recordSuccess(loginId);
+            return authentication;
+        } catch (AuthenticationException e) {
+            loginAttemptLimiter.recordFailure(loginId);
+            throw e;
+        }
     }
 
     /**

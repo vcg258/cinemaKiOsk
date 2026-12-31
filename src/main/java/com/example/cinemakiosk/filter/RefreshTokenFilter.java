@@ -61,9 +61,6 @@ public class RefreshTokenFilter extends OncePerRequestFilter {
 
         String accessToken = tokens.get("accessToken");
 
-        log.info("accessToken: {}", accessToken);
-        log.info("refreshToken: {}", refreshToken);
-
         // AccessToken 체크
         try {
             checkAccessToken(accessToken);
@@ -108,7 +105,7 @@ public class RefreshTokenFilter extends OncePerRequestFilter {
         log.info("expTime: {}", expTime);
         log.info("gap: {}", gapTime);
 
-        String accessTokenValue = jwtUtil.generateToken(Map.of("loginId", loginId, "level", level), 30);
+        String accessTokenValue = jwtUtil.generateAccessToken(Map.of("loginId", loginId, "level", level), 30);
 
         // 자동 로그인 = 3일 미만 재발급, 일반로그인 = 12시간 미만 재발급
         long reissuancePeriod = autoLogin ? 1000 * 60 * 60 * 24 * 3 : 1000 * 60 * 60 * 12;
@@ -137,7 +134,6 @@ public class RefreshTokenFilter extends OncePerRequestFilter {
         }
 
         log.info("Refresh Token result....................");
-        log.info("accessToken: {}", accessTokenValue);
 
         sendTokens(accessTokenValue, response);
     }

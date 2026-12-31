@@ -14,6 +14,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -53,10 +54,10 @@ public class AdminController {
 
     @Operation(summary = "로그아웃")
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout(@RequestParam String loginId, HttpServletResponse response) {
+    public ResponseEntity<Void> logout(Authentication authentication, HttpServletResponse response) {
 
-        // UUID null처리
-        adminRoleService.logout(loginId);
+        // UUID null처리 (요청 값이 아니라 토큰으로 확인한 본인만 로그아웃)
+        adminRoleService.logout(authentication.getName());
 
         // 쿠키 제거 (httpOnlyCookie)
         ResponseCookie cookie = ResponseCookie.from("refreshToken", null)

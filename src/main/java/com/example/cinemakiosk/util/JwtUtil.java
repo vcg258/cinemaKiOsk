@@ -11,6 +11,7 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.sql.Date;
 import java.time.ZonedDateTime;
+import java.util.HashMap;
 import java.util.Map;
 
 @Log4j2
@@ -45,6 +46,28 @@ public class JwtUtil {
                 .expiration(Date.from(ZonedDateTime.now().plusMinutes(minutes).toInstant()))
                 .signWith(getSigningKey()) // "alg", "HS256"를 자동으로 넣어주기때문에 수동으로 안넣음
                 .compact(); // 위 모든 설정 합치고 JWT 문자열로 만듬
+    }
+
+    /**
+     * AccessToken 생성. RefreshToken과 구분하기 위해 종류(type)를 함께 담는다.
+     * RefreshToken은 DB 값과 비교해 검증하고 컬럼 길이(255자)가 정해져 있어 종류를 담지 않는다.
+     */
+    public String generateAccessToken(Map<String, Object> valueMap, int minutes) {
+        Map<String, Object> claims = new HashMap<>(valueMap);
+        claims.put("type", "access");
+        return generateToken(claims, minutes);
+    }
+
+    /**
+     * AccessToken 검증. 서명이 맞아도 AccessToken이 아니면 InvalidClaimException 발생
+     */
+    public Map<String, Object> validateAccessToken(String token) throws JwtException {
+        return Jwts.parser()
+                .verifyWith(getSigningKey())
+                .require("type", "access")
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
     }
 
     /**

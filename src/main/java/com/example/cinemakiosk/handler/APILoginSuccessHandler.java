@@ -57,11 +57,9 @@ public class APILoginSuccessHandler implements AuthenticationSuccessHandler {
         log.info("refreshTokenPeriod: {}, cookieMaxAge: {}", refreshTokenPeriod, cookieMaxAge);
 
         // AccessToken 유효기간 설정 (30분)
-        String accessToken = jwtUtil.generateToken(claim, 30);
+        String accessToken = jwtUtil.generateAccessToken(claim, 30);
         // RefreshToken 유효기간 설정
         String refreshToken = jwtUtil.generateToken(claim, refreshTokenPeriod);
-        log.info("AccessToken: {}", accessToken);
-        log.info("RefreshToken: {}", refreshToken);
 
         adminRoleService.rememberMe(authentication.getName(), refreshToken); // DB에 리프레시 저장
 
@@ -90,7 +88,6 @@ public class APILoginSuccessHandler implements AuthenticationSuccessHandler {
                 "level", level,
                 "role", role
         );
-        log.info("Map : {}", keyMap);
 
         // 토큰이 담긴 Map을 JSON으로 변환
         Gson gson = new Gson();
