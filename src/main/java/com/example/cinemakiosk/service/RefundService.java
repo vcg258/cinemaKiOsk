@@ -1,5 +1,6 @@
 package com.example.cinemakiosk.service;
 
+import com.example.cinemakiosk.domain.enums.Status;
 import com.example.cinemakiosk.dto.CouponDTO;
 import com.example.cinemakiosk.dto.PaymentDetailsDTO;
 import com.example.cinemakiosk.mapper.PointHistoryMapper;
@@ -24,17 +25,30 @@ public class RefundService {
     private final AdminRoleService adminRoleService;
 
     /**
+     * 환불할 수 있는지 확인. 토스 결제를 취소하기 전에 호출해야 한다.
+     * @param paymentId 환불할 결제 내역
+     * @return DB에 저장된 결제 내역
+     */
+    public PaymentDetailsDTO checkRefundable(String paymentId) {
+        // 요청전 관리자 권한 검증
+        String loginId = SecurityContextHolder.getContext().getAuthentication().getName();
+        adminRoleService.validatePermission(loginId, "ROLE_REFUND");
+
+        PaymentDetailsDTO payment = paymentDetailsService.read(paymentId);
+        if (payment.getStatus() == Status.RETURN) {
+            throw new IllegalStateException("이미 환불된 결제입니다.");
+        }
+        return payment;
+    }
+
+    /**
      * 환불
      * @param reservationId 환불할 내역
      */
     @Transactional
     public void refund(String reservationId){
-        // 요청전 관리자 권한 검증
-        String loginId = SecurityContextHolder.getContext().getAuthentication().getName();
-        adminRoleService.validatePermission(loginId, "ROLE_REFUND");
-
-        // 지정 결제 내역 조회
-        PaymentDetailsDTO paymentDetailsOne = paymentDetailsService.read(reservationId);
+        // 관리자 권한 검증, 지정 결제 내역 조회
+        PaymentDetailsDTO paymentDetailsOne = checkRefundable(reservationId);
         paymentDetailsService.updateToReturn(paymentDetailsOne);
 
         // 포인트 복구

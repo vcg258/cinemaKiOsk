@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
 import java.io.*;
@@ -82,8 +83,9 @@ public class PaymentController {
         log.error("경계");
         // 1. 파싱 (Jackson 사용)
         JsonNode requestData = objectMapper.readTree(jsonBody);
-        String paymentKey = requestData.get("paymentKey").asText();
         String paymentId = requestData.get("paymentId").asText();
+        // 토스 취소는 되돌릴 수 없으므로 권한과 환불 여부를 먼저 확인하고, paymentKey는 DB 값을 사용
+        String paymentKey = refundService.checkRefundable(paymentId).getPaymentKey();
 
         if (paymentKey == null || paymentKey.isBlank() || paymentKey.equals("point") || paymentKey.equals("admin")) {
             log.info("환불할 금액 0원 이거나 관리자 예매(현장 결제를 가정함) 이므로 토스 호출 하지않음: {}", paymentId);
@@ -117,17 +119,13 @@ public class PaymentController {
         try {
             ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
             log.info("{} : {}", response.getStatusCode(), response.getBody());
-
-            if (response.getStatusCode() == HttpStatus.OK) {
-                System.out.println("취소 성공: " + response.getBody());
-
-                //환불처리
-                refundService.refund(paymentId);
-
-            }
-        } catch (Exception e) {
-            System.err.println("취소 실패: " + e.getMessage());
+        } catch (RestClientException e) {
+            log.error("토스 결제 취소 실패: {}", paymentId, e);
+            throw new IllegalStateException("토스 결제 취소에 실패해 환불하지 않았습니다.");
         }
+
+        //환불처리
+        refundService.refund(paymentId);
 
         return ResponseEntity.ok().build();
     }
