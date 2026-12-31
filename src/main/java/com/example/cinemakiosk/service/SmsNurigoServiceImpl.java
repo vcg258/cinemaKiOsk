@@ -22,6 +22,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -48,7 +49,23 @@ public class SmsNurigoServiceImpl implements SmsNurigoService{
     // 인증번호 제한시간확인용 Map
     private static final Map<String, LocalDateTime> expiredAt = new ConcurrentHashMap<>();
 
+    // 인증번호를 틀린 횟수
+    private static final Map<String, Integer> failCounts = new ConcurrentHashMap<>();
+    // 인증 토큰 -> 인증한 번호와 만료 시각
+    private static final Map<String, VerifiedPhone> verifiedPhones = new ConcurrentHashMap<>();
+
+    private static final int MAX_FAIL_COUNT = 5; // 인증번호를 틀릴 수 있는 횟수
+    private static final int VERIFIED_MINUTES = 30; // 인증 토큰과 영수증 발송 유효시간
+    private static final int PHONE_DAILY_LIMIT = 10; // 번호 하나가 하루에 받을 수 있는 문자 수
+    private static final int TOTAL_DAILY_LIMIT = 100; // 하루에 보낼 수 있는 전체 문자 수 (문자 요금 제한)
+
+    // 오늘 보낸 문자 수 (날짜가 바뀌면 초기화)
+    private final Map<String, Integer> sentCounts = new HashMap<>();
+    private LocalDate countDate = LocalDate.now();
+
     private DefaultMessageService messageService;
+
+    private record VerifiedPhone(String phone, LocalDateTime expiredAt) {}
 
     // Value 주입후 생성하기 위해
     @PostConstruct
@@ -62,10 +79,7 @@ public class SmsNurigoServiceImpl implements SmsNurigoService{
      * @param content
      */
     public void sendSms(String toPhone, String content) {
-        if (toPhone == null || toPhone.isEmpty()) {
-            log.info("비회원임 전화번호 없음");
-            toPhone = null;
-        }
+        countSending(toPhone);
 
         messageService = SolapiClient.INSTANCE.createInstance(apiKey, apiSecret);
         Message message = new Message();
@@ -92,47 +106,20 @@ public class SmsNurigoServiceImpl implements SmsNurigoService{
      * 폰 번호 입력시 그 번호에 랜덤 6자리 숫자 발송
      * @param toPhone
      */
-    public void AuthenticationNumber(String toPhone) {
-        if (toPhone == null) {
-            throw new IllegalArgumentException("toPhone이(가) null입니다.");
+    public synchronized void AuthenticationNumber(String toPhone) {
+        // 유효시간이 3분이므로, 2분 넘게 남았으면 보낸 지 1분이 안 된 것
+        LocalDateTime expiry = expiredAt.get(toPhone);
+        if (expiry != null && expiry.isAfter(LocalDateTime.now().plusMinutes(2))) {
+            throw new IllegalStateException("인증번호는 1분에 한 번만 받을 수 있습니다. 잠시 후 다시 시도해 주세요.");
         }
-
-        Message message = new Message();
-
-        // 보내는 번호
-        message.setFrom(fromPhone);
-        // 받는 번호(고객)
-        message.setTo(toPhone);
-
 
         // 000,000 ~ 999,999 범위의 숫자 생성
-        SecureRandom secureRandom = new SecureRandom();
-        String randomNumber = String.format("%06d", secureRandom.nextInt(999999));
+        String randomNumber = String.format("%06d", new SecureRandom().nextInt(1_000_000));
+        sendSms(toPhone, "인증번호 발송: " + randomNumber);
 
-        log.info("생성된 6자리 숫자: " + randomNumber);
-
-        // 고객에게 보내는 메시지 내용
-        message.setText("인증번호 발송: " + randomNumber);
-
-        // Map에 저장
         authentication.put(toPhone, randomNumber);
-
-        // 제한시간용 Map (3분)
-        expiredAt.put(toPhone, LocalDateTime.now().plusMinutes(3));
-        log.info("expire: {}", expiredAt.toString());
-
-        try {
-            messageService.send(message); // 메시지 발송
-        } catch (SolapiMessageNotReceivedException e) {
-            // 발송에 실패한 메시지 목록을 확인할 수 있습니다
-            log.error(e.getFailedMessageList());
-            log.error(e.getMessage());
-            throw new RuntimeException(e);
-        } catch (SolapiEmptyResponseException e) {
-            throw new RuntimeException(e);
-        } catch (SolapiUnknownException e) {
-            throw new RuntimeException(e);
-        }
+        expiredAt.put(toPhone, LocalDateTime.now().plusMinutes(3)); // 제한시간 (3분)
+        failCounts.remove(toPhone);
     }
 
 
@@ -142,7 +129,7 @@ public class SmsNurigoServiceImpl implements SmsNurigoService{
      * @param inputCode
      * @return AuthResult (enum)
      */
-    public AuthResult comparison(String toPhone, String inputCode) {
+    public synchronized AuthResult comparison(String toPhone, String inputCode) {
 
         // 인증번호가 없는 경우
         if (authentication.get(toPhone) == null) {
@@ -167,6 +154,11 @@ public class SmsNurigoServiceImpl implements SmsNurigoService{
 
         // 입력값이 틀릴 경우
         if (!authentication.get(toPhone).equals(inputCode)) {
+            // 6자리 숫자를 계속 대입해 맞히지 못하도록, 횟수를 넘기면 인증번호를 다시 받아야 함
+            if (failCounts.merge(toPhone, 1, Integer::sum) >= MAX_FAIL_COUNT) {
+                authentication.remove(toPhone);
+                expiredAt.remove(toPhone);
+            }
             return AuthResult.MISMATCH;
         }
 
@@ -178,6 +170,48 @@ public class SmsNurigoServiceImpl implements SmsNurigoService{
     }
 
     /**
+     * 인증에 성공한 번호에 인증 토큰 발급
+     * @param phone 인증한 번호
+     * @return 결제할 때 함께 보낼 토큰
+     */
+    @Override
+    public String issueVerificationToken(String phone) {
+        LocalDateTime now = LocalDateTime.now();
+        verifiedPhones.values().removeIf(verified -> now.isAfter(verified.expiredAt()));
+
+        String token = UUID.randomUUID().toString();
+        verifiedPhones.put(token, new VerifiedPhone(phone, now.plusMinutes(VERIFIED_MINUTES)));
+        return token;
+    }
+
+    /**
+     * 해당 번호로 인증한 토큰인지 확인
+     */
+    @Override
+    public boolean isVerified(String phone, String token) {
+        VerifiedPhone verified = verifiedPhones.get(token);
+        return verified != null && verified.phone().equals(phone) && LocalDateTime.now().isBefore(verified.expiredAt());
+    }
+
+    /**
+     * 번호 형식과 하루 발송량을 확인하고 발송 횟수를 센다.
+     */
+    private synchronized void countSending(String toPhone) {
+        if (toPhone == null || !toPhone.matches("01\\d{8,9}")) {
+            throw new IllegalArgumentException("올바른 휴대폰 번호가 아닙니다.");
+        }
+        if (!countDate.equals(LocalDate.now())) {
+            countDate = LocalDate.now();
+            sentCounts.clear();
+        }
+        int total = sentCounts.values().stream().mapToInt(Integer::intValue).sum();
+        if (total >= TOTAL_DAILY_LIMIT || sentCounts.getOrDefault(toPhone, 0) >= PHONE_DAILY_LIMIT) {
+            throw new IllegalStateException("오늘 보낼 수 있는 문자 수를 넘었습니다.");
+        }
+        sentCounts.merge(toPhone, 1, Integer::sum);
+    }
+
+    /**
      * 영수증
      * @param uuid 결제내역 PK
      */
@@ -185,14 +219,17 @@ public class SmsNurigoServiceImpl implements SmsNurigoService{
         // localdatetime  읽기 편하게 변환
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-        // ReservationDetails 들고오기
-        ReservationDetailsVO reservationDetailsVO = reservationDetailsMapper.selectOneById(uuid);
-        ReservationDetailsDTO reservationDetailsDTO = ReservationDetailsVO.toDTO(reservationDetailsVO);
-
         // PaymentDetails 들고오기
         PaymentDetailsEntity paymentDetails = paymentDetailsRepository.findById(uuid)
                 .orElseThrow(() -> new NoSuchElementException("uuid를 찾을 수 없습니다"));
+        if (paymentDetails.getCreateAt().isBefore(LocalDateTime.now().minusMinutes(VERIFIED_MINUTES))) {
+            throw new IllegalStateException("영수증 문자는 결제 후 " + VERIFIED_MINUTES + "분 안에만 받을 수 있습니다.");
+        }
         PaymentDetailsDTO paymentDetailsDTO = PaymentDetailsEntity.toDTO(paymentDetails);
+
+        // ReservationDetails 들고오기
+        ReservationDetailsVO reservationDetailsVO = reservationDetailsMapper.selectOneById(uuid);
+        ReservationDetailsDTO reservationDetailsDTO = ReservationDetailsVO.toDTO(reservationDetailsVO);
 
 //        paymentDetailsDTO.getReservation().getSchedule().getMovie().getTitle()
 

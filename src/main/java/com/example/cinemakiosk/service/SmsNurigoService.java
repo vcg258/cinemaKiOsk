@@ -12,6 +12,12 @@ public interface SmsNurigoService {
     // 인증번호 검증
     AuthResult comparison(String toPhone, String inputCode);
 
+    // 인증에 성공한 번호에 인증 토큰 발급
+    String issueVerificationToken(String phone);
+
+    // 결제할 때 받은 토큰이 해당 번호로 인증한 토큰인지 확인
+    boolean isVerified(String phone, String token);
+
     // 영수증
     void receipt (String toPhone, String uuid);
 }
