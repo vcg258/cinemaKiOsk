@@ -13,12 +13,16 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Set;
 
 @Log4j2
 @Component
 public class PosterStorageUtil {
 
     private static final int DOWNLOAD_TIMEOUT_MS = 30_000;
+    // /uploads 로 그대로 공개되므로 브라우저가 실행할 수 있는 파일(html, svg 등)은 저장하지 않음
+    private static final Set<String> IMAGE_EXTENSIONS = Set.of("jpg", "jpeg", "png", "webp", "gif", "avif");
+    private static final String TMDB_IMAGE_HOST = "image.tmdb.org"; // 다운로드를 허용하는 주소
 
     @Value("${app.upload.dir:uploads}")
     private String uploadDir;
@@ -98,6 +102,10 @@ public class PosterStorageUtil {
     }
 
     private String saveBuffer(String title, String createAt, byte[] buffer, String ext) throws IOException {
+        if (!IMAGE_EXTENSIONS.contains(ext)) {
+            throw new IllegalArgumentException("이미지 파일만 올릴 수 있습니다. (jpg, png, webp, gif, avif)");
+        }
+
         Path dir = Paths.get(uploadDir).toAbsolutePath();
         Files.createDirectories(dir);
 
@@ -114,7 +122,14 @@ public class PosterStorageUtil {
      * @param imageUrl 다운로드할 이미지 URL
      */
     private byte[] downloadImageBuffer(String imageUrl) throws IOException {
-        HttpURLConnection conn = (HttpURLConnection) new URL(imageUrl).openConnection();
+        URL url = new URL(imageUrl);
+        // 서버 내부 주소로 요청을 보내지 못하도록 TMDB 이미지 주소만 허용
+        if (!"https".equals(url.getProtocol()) || !TMDB_IMAGE_HOST.equals(url.getHost())) {
+            throw new IllegalArgumentException("TMDB 이미지 주소만 사용할 수 있습니다.");
+        }
+
+        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        conn.setInstanceFollowRedirects(false);
         conn.setConnectTimeout(DOWNLOAD_TIMEOUT_MS);
         conn.setReadTimeout(DOWNLOAD_TIMEOUT_MS);
         conn.setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; CinemaKiosk/1.0)");
