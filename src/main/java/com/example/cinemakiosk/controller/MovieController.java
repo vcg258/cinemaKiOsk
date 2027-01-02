@@ -40,6 +40,8 @@ public class MovieController {
         log.info("uploadPoster - title={}, createAt={}, hasFile={}, imageUrl={}",
                 title, createAt, file != null && !file.isEmpty(), imageUrl);
 
+        movieService.validatePosterPermission();
+
         String posterPath;
 
         // file 우선 (posterStorage.mjs: handlePosterUpload() 동일 우선순위)

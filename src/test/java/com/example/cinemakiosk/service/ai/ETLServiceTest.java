@@ -5,17 +5,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
-import java.net.MalformedURLException;
-
 @Log4j2
 @SpringBootTest
 class ETLServiceTest {
     @Autowired private ETLService etlService;
-
-    @Test
-    void etlFromJsonUrl() throws MalformedURLException {
-        etlService.etlFromJsonUrl("https://jsonplaceholder.typicode.com/posts");
-    }
 
     @Test
     void clearVectorStore() {

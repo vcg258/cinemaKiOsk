@@ -17,6 +17,9 @@ public interface MovieService {
     // 삭제
     void remove(long movieId);
 
+    // 포스터 저장 권한 검증 (영화 등록 또는 편집 권한)
+    void validatePosterPermission();
+
     // 상영종료처리
     void modifyEndAt(long movieId);
 }

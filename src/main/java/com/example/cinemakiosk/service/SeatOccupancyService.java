@@ -73,7 +73,7 @@ public class SeatOccupancyService {
         if (!granted.isEmpty()) {
             occupancyList.add(new SeatSocketDTO(userId, scheduleId, granted, "RESERVE"));
         }
-        broadcastStatus(scheduleId, userId, null);
+        broadcastStatus(scheduleId, null);
         return granted;
     }
 
@@ -87,7 +87,7 @@ public class SeatOccupancyService {
         boolean removed = occupancyList.removeIf(dto -> dto.getUserId().equals(userId));
         if (removed) {
             log.info("사용자 [{}] 좌석 즉시 해제 (스케줄: {})", userId, scheduleId);
-            broadcastStatus(scheduleId, userId, null);
+            broadcastStatus(scheduleId, null);
         }
         return removed;
     }
@@ -117,13 +117,13 @@ public class SeatOccupancyService {
         log.info("사용자 [{}] 기존 좌석 복구: {}", stored.getUserId(), stored.getSeats());
     }
 
-    public void broadcastOccupancy(Long scheduleId, String actorUserId) throws Exception {
-        broadcastStatus(scheduleId, actorUserId, null);
+    public void broadcastOccupancy(Long scheduleId) throws Exception {
+        broadcastStatus(scheduleId, null);
     }
 
     /** GET 직후 요청 세션에만 점유 현황 전송 (재접속 클라이언트 INIT/UPDATE 순서 보장) */
-    public synchronized void sendOccupancyToSession(WebSocketSession session, Long scheduleId, String actorUserId) throws Exception {
-        broadcastStatus(scheduleId, actorUserId, session);
+    public synchronized void sendOccupancyToSession(WebSocketSession session, Long scheduleId) throws Exception {
+        broadcastStatus(scheduleId, session);
     }
 
     /**
@@ -146,7 +146,7 @@ public class SeatOccupancyService {
             if (removed) {
                 try {
                     log.info("사용자 [{}] 좌석 자동 해제 (스케줄: {})", userId, scheduleId);
-                    broadcastStatus(scheduleId, userId, null);
+                    broadcastStatus(scheduleId, null);
                 } catch (Exception e) {
                     log.error("브로드캐스트 오류", e);
                 }
@@ -160,13 +160,12 @@ public class SeatOccupancyService {
         return seatOccupancyMap.get(scheduleId);
     }
 
-    private void broadcastStatus(Long scheduleId, String actorUserId, WebSocketSession onlySession) throws Exception {
+    private void broadcastStatus(Long scheduleId, WebSocketSession onlySession) throws Exception {
         List<String> currentStatus = extractAllSeats(scheduleId);
         Map<String, Object> responseMap = new HashMap<>();
         responseMap.put("action", "UPDATE_OCCUPANCY");
         responseMap.put("scheduleId", scheduleId);
         responseMap.put("seats", currentStatus);
-        responseMap.put("userId", actorUserId);
 
         String jsonResponse = objectMapper.writeValueAsString(responseMap);
         TextMessage message = new TextMessage(jsonResponse);

@@ -71,7 +71,7 @@ public class MyWebSocketHandler extends TextWebSocketHandler {
                     seatOccupancyService.sendInitSelection(session, myPreviousData.get());
                 }
 
-                seatOccupancyService.sendOccupancyToSession(session, scheduleId, userId);
+                seatOccupancyService.sendOccupancyToSession(session, scheduleId);
             }
             case "RESERVE" -> {
                 List<String> granted = seatOccupancyService.reserve(userId, scheduleId, response.getSeats());

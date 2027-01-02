@@ -628,7 +628,6 @@ sequenceDiagram
 |--------|---------------------------------------------|------------------|
 | POST   | `/api/sms/random/{toPhone}`                 | OTP 인증번호 생성 및 발송 |
 | POST   | `/api/sms/comparison/{toPhone}/{inputCode}` | 인증번호 검증          |
-| POST   | `/api/sms/{toPhone}/{inputCode}`            | 문자 직접 발송         |
 | POST   | `/api/sms/receipt/{toPhone}/{uuid}`         | 결제 영수증 SMS 발송    |
 
 #### 예매 / 좌석
@@ -752,7 +751,6 @@ sequenceDiagram
 | Method | URL                   | 설명                                             |
 |--------|-----------------------|------------------------------------------------|
 | POST   | `/api/admin/etl/file` | 파일 업로드 -> ETL -> PGVector 저장 (txt/json/doc/docx) |
-| POST   | `/api/admin/etl/json` | JSON URL 추출 -> ETL -> PGVector 저장                |
 | POST   | `/api/admin/rag/chat` | RAG 기반 AI 챗봇 질의 (대화 히스토리 유지)                   |
 
 ---

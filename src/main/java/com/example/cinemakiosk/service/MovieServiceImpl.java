@@ -8,6 +8,7 @@ import com.example.cinemakiosk.repository.ScheduleRepository;
 import com.example.cinemakiosk.service.adminservice.AdminRoleService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
@@ -39,6 +40,19 @@ public class MovieServiceImpl implements MovieService {
         log.info("저장된 DTO: {} ", movieEntity);
     }
 
+
+    /**
+     * 포스터 저장 권한 검증. 영화 등록과 수정 화면에서 함께 쓰므로 둘 중 하나만 있으면 된다.
+     */
+    @Override
+    public void validatePosterPermission() {
+        String loginId = SecurityContextHolder.getContext().getAuthentication().getName();
+        try {
+            adminRoleService.validatePermission(loginId, "ROLE_MOVIE_REGISTER");
+        } catch (AccessDeniedException e) {
+            adminRoleService.validatePermission(loginId, "ROLE_MOVIE_EDIT");
+        }
+    }
 
     /**
      * 영화 수정

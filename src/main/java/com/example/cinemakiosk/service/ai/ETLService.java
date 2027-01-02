@@ -15,14 +15,12 @@ import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
-import org.springframework.core.io.UrlResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.net.MalformedURLException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -56,9 +54,6 @@ public class ETLService {
      * @throws IOException 잘못된 업로드 파일 예외
      */
     public String etlFromFile (String title, MultipartFile file) throws IOException {
-        // 새로 추가시 테이블을 비움
-        initializeStores();
-
         // 타입에 맞게 파일 내용을 바이트로 추출
         List<Document> documents = extractFromFile(file);
         if (documents == null) {
@@ -103,46 +98,12 @@ public class ETLService {
         List<Document> transform = transform(finalDocuments);
         log.info("변환된 Document 수 : {}", transform.size());
 
+        // 새로 추가시 테이블을 비움 (잘못된 파일이면 기존 문서가 남도록 변환이 끝난 뒤에 비움)
+        initializeStores();
         vectorStore.add(transform);
 
         return "올린 문서 추출-변환-적재 완료";
     }
-
-    /**
-     * JSON URL 추출 -> 변환 -> 적재
-     * @param url JSON URL
-     * @return ETL 완료 멘트(?)
-     * @throws MalformedURLException 잘못된 JSON URL 예외
-     */
-    public String etlFromJsonUrl(String url) throws MalformedURLException {
-        // 새로 추가시 테이블을 비움
-        initializeStores();
-
-        Resource resource = new UrlResource(url);
-
-        JsonReader jsonReader = new JsonReader(resource,
-                new JsonMetadataGenerator() {
-                    @Override
-                    public Map<String, Object> generate(Map<String, Object> jsonMap) {
-                        return Map.of(
-                                // JSON 테스트 용 (url테스트할때는 userId 주석해제)
-//                                "author", jsonMap.getOrDefault("userId", "미상").toString(),
-                                "title", jsonMap.getOrDefault("title", "제목없음"),
-                                "url", url
-                        );
-                    }
-                });
-        List<Document> documents = jsonReader.read();
-        log.info("추출된 Documents 수 : {}개", documents.size());
-
-        List<Document> apply = transform(documents);
-        log.info("변환된 Document 수: {}개", apply.size());
-
-        vectorStore.add(apply);
-        return "JSON 추출-변환-적재 완료";
-    }
-
-
 
     // Helper Method
 

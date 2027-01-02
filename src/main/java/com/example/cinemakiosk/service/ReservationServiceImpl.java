@@ -79,7 +79,12 @@ public class ReservationServiceImpl implements ReservationService {
         List<ReservationDetailsDTO> reservationDetailsDTOS = new ArrayList<>();
 
         for (ReservationDetailsVO reservationVo : reservationDetailsVOS){
-            reservationDetailsDTOS.add(ReservationDetailsVO.toDTO(reservationVo));
+            ReservationDetailsDTO reservation = ReservationDetailsVO.toDTO(reservationVo);
+            // 로그인 없이 조회하는 API라 회원 정보와 예매번호는 내보내지 않음 (좌석 수 계산에만 사용)
+            reservation.setId(null);
+            reservation.setPhone(null);
+            reservation.getSeats().forEach(seat -> seat.setReservationDetailsId(null));
+            reservationDetailsDTOS.add(reservation);
         }
 
         return reservationDetailsDTOS;

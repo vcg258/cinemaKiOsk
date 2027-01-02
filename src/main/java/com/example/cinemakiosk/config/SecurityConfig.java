@@ -7,6 +7,7 @@ import com.example.cinemakiosk.handler.APILoginSuccessHandler;
 import com.example.cinemakiosk.service.adminservice.AdminDetailsService;
 import com.example.cinemakiosk.service.adminservice.AdminRoleService;
 import com.example.cinemakiosk.util.JwtUtil;
+import com.example.cinemakiosk.util.LoginAttemptLimiter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -26,6 +27,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @RequiredArgsConstructor
 public class SecurityConfig {
     private final JwtUtil jwtUtil;
+    private final LoginAttemptLimiter loginAttemptLimiter; // 로그인 실패 횟수 제한
     private final AdminDetailsService adminDetailsService;
     private final AdminRoleService adminRoleService; // RefreshToken를 DB에서 관리
 
@@ -72,7 +74,7 @@ public class SecurityConfig {
      * @throws Exception 예외
      */
     public ApiLoginFilter apiLoginFilter(AuthenticationManager authenticationManager) throws Exception {
-        ApiLoginFilter filter = new ApiLoginFilter("/api/admin/login");
+        ApiLoginFilter filter = new ApiLoginFilter("/api/admin/login", loginAttemptLimiter);
         filter.setAuthenticationManager(authenticationManager); // 매니저 등록
         filter.setAuthenticationSuccessHandler(new APILoginSuccessHandler(jwtUtil, adminRoleService)); // 성공 핸들러 등록
         return filter;

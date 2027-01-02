@@ -4,6 +4,7 @@ import com.example.cinemakiosk.exception.AccessTokenException;
 import com.example.cinemakiosk.exception.enums.TokenError;
 import com.example.cinemakiosk.util.JwtUtil;
 import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.InvalidClaimException;
 import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.security.SignatureException;
 import jakarta.servlet.FilterChain;
@@ -88,7 +89,7 @@ public class TokenCheckFilter extends OncePerRequestFilter {
         }
         try {
             // 토큰 정상적이다 반환
-            return jwtUtil.validateToken(tokenStr);
+            return jwtUtil.validateAccessToken(tokenStr);
         } catch (MalformedJwtException malformedJwtException) {
             // 형식이 잘못됨 403
             log.error("MalformedJwtException : {}", malformedJwtException.getMessage());
@@ -101,6 +102,10 @@ public class TokenCheckFilter extends OncePerRequestFilter {
             // 만료 403
             log.error("ExpiredJwtException : {}", expiredJwtException.getMessage());
             throw new AccessTokenException(TokenError.EXPIRED);
+        } catch (InvalidClaimException invalidClaimException) {
+            // AccessToken이 아님 401
+            log.error("InvalidClaimException : {}", invalidClaimException.getMessage());
+            throw new AccessTokenException(TokenError.BADTYPE);
         }
     }
 }
