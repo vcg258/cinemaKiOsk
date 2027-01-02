@@ -604,8 +604,8 @@ sequenceDiagram
 
 | Method | URL                   | 설명              |
 |--------|-----------------------|-----------------|
-| POST   | `/api/member/{phone}` | 회원 가입 (전화번호 기반) |
-| GET    | `/api/member/{phone}` | 회원 단일 조회        |
+| POST   | `/api/member/{phone}` | 회원 가입 (문자 인증 필요) |
+| GET    | `/api/member/{phone}` | 회원 단일 조회 (문자 인증 필요) |
 
 #### 쿠폰 / 할인
 

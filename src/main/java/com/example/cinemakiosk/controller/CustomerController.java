@@ -24,6 +24,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CustomerController {
     private final CustomerService customerService; // 고객 전용 조회/등록 로직
+    private final SmsNurigoService smsNurigoService; // 전화번호 인증 확인
 
     @Operation(summary = "스케줄 전체 조회")
     @GetMapping("/schedule/list")
@@ -62,9 +63,11 @@ public class CustomerController {
         return ResponseEntity.ok(customerService.getMovieById(movieId));
     }
 
-    @Operation(summary = "회원 가입")
+    @Operation(summary = "회원 가입", description = "문자 인증에 성공하고 받은 토큰을 X-Verification-Token 헤더로 전송")
     @PostMapping("/member/{phone}")
-    public ResponseEntity<MemberDTO> postMemberById(@PathVariable String phone) {
+    public ResponseEntity<MemberDTO> postMemberById(@PathVariable String phone,
+            @RequestHeader(value = "X-Verification-Token", defaultValue = "") String verificationToken) {
+        checkVerified(phone, verificationToken);
         customerService.createMember(new MemberDTO(phone, Grade.NORMAL, 0, null));
         return ResponseEntity.ok(customerService.getMember(phone));
     }
@@ -75,10 +78,19 @@ public class CustomerController {
         return ResponseEntity.ok(customerService.authCoupon(couponNum));
     }
 
-    @Operation(summary = "맴버 단일 조회")
+    @Operation(summary = "맴버 단일 조회", description = "문자 인증에 성공하고 받은 토큰을 X-Verification-Token 헤더로 전송")
     @GetMapping("/member/{phone}")
-    public ResponseEntity<MemberDTO> getMemberById(@PathVariable String phone) {
+    public ResponseEntity<MemberDTO> getMemberById(@PathVariable String phone,
+            @RequestHeader(value = "X-Verification-Token", defaultValue = "") String verificationToken) {
+        checkVerified(phone, verificationToken);
         return ResponseEntity.ok(customerService.getMember(phone));
+    }
+
+    // 가입 여부도 알 수 없도록 회원을 조회하기 전에 확인
+    private void checkVerified(String phone, String verificationToken) {
+        if (!smsNurigoService.isVerified(phone, verificationToken)) {
+            throw new IllegalArgumentException("전화번호 인증이 필요합니다.");
+        }
     }
 
     @Operation(summary = "상영관 내용 객체타입 변수 확인")
